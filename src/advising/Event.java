@@ -1,59 +1,29 @@
 package advising;
 
-public abstract class Event implements IEvent {
+public abstract class Event {
 
-    private final int eventId;
-    private String title;
-    private final IDateTime startDateTime;
-    private final IDateTime endDateTime;
-    private String location;
+    private final int id;
+    private final String title;
+    private final TimeSlot timeSlot;
+    private final Location location;
 
-    protected Event(int eventId, String title, IDateTime startDateTime,
-                    IDateTime endDateTime, String location) {
-        this.eventId = eventId;
+    protected Event(int id, String title, TimeSlot timeSlot, Location location) {
+        this.id = id;
         this.title = title;
-        this.startDateTime = startDateTime;
-        this.endDateTime = endDateTime;
+        this.timeSlot = timeSlot;
         this.location = location;
     }
 
-    @Override
-    public int getEventId() { return eventId; }
+    public int getId() { return id; }
 
-    @Override
     public String getTitle() { return title; }
 
-    @Override
-    public void setTitle(String title) { this.title = title; }
+    public TimeSlot getTimeSlot() { return timeSlot; }
 
-    @Override
-    public IDateTime getStartDateTime() { return startDateTime; }
-
-    @Override
-    public IDateTime getEndDateTime() { return endDateTime; }
-
-    @Override
-    public String getLocation() { return location; }
-
-    @Override
-    public void setLocation(String location) { this.location = location; }
-
-    @Override
-    public boolean overlaps(IDateTime start, IDateTime end) {
-        return start.compareTo(endDateTime) < 0 && end.compareTo(startDateTime) > 0;
-    }
-
-    @Override
-    public int compareTo(IEvent other) {
-        return title.compareToIgnoreCase(other.getTitle());
-    }
+    public Location getLocation() { return location; }
 
     @Override
     public String toString() {
-        return "\nTitle: " + title +
-               "\nEvent ID: " + eventId +
-               "\nStart: " + startDateTime.format() +
-               "\nEnd: " + endDateTime.format() +
-               "\nLocation: " + location;
+        return id + " | " + title + " | " + timeSlot + " | " + location.getName();
     }
 }

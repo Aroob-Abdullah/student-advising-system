@@ -1,30 +1,23 @@
 package advising;
 
-public class Meeting extends Event implements IMeeting {
+/** One advisor and one student, in the advisor's office. */
+public class Meeting extends Event {
 
-    private IStudent student;
+    private final Advisor advisor;
+    private final Student student;
 
-    public Meeting(int eventId, String title, IDateTime start, IDateTime end,
-                   String location, IStudent student) {
-        super(eventId, title, start, end, location);
+    public Meeting(int id, TimeSlot timeSlot, Advisor advisor, Student student) {
+        super(id, "Meeting", timeSlot, advisor.getOffice());
+        this.advisor = advisor;
         this.student = student;
     }
 
-    @Override
-    public IStudent getStudent() { return student; }
+    public Advisor getAdvisor() { return advisor; }
 
-    @Override
-    public void setStudent(IStudent student) { this.student = student; }
-
-    @Override
-    public boolean hasStudent(int studentId) {
-        return student.getStudentId() == studentId;
-    }
+    public Student getStudent() { return student; }
 
     @Override
     public String toString() {
-        return super.toString() +
-               "\nType: Meeting" +
-               "\nStudent: " + student.getName() + " (" + student.getStudentId() + ")";
+        return super.toString() + " | " + advisor.getName() + " with " + student.getName();
     }
 }

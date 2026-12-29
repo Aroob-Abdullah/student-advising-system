@@ -1,48 +1,30 @@
 package advising;
 
-public class Workshop extends Event implements IWorkshop {
+/** Advisors and students are kept apart, because an advisor and a student can share an ID. */
+public class Workshop extends Event {
 
-    private final IStudentList participants = new StudentList();
+    private final Map<Integer, Advisor> advisors = new AVLMap<>();
+    private final Map<Integer, Student> students = new AVLMap<>();
 
-    public Workshop(int eventId, String title, IDateTime start, IDateTime end, String location) {
-        super(eventId, title, start, end, location);
+    public Workshop(int id, String title, TimeSlot timeSlot, Location location) {
+        super(id, title, timeSlot, location);
     }
 
-    @Override
-    public LinkedList<IStudent> getParticipants() {
-        return participants.getAll();
+    public Map<Integer, Advisor> getAdvisors() { return advisors; }
+
+    public Map<Integer, Student> getStudents() { return students; }
+
+    public int getParticipantCount() {
+        return advisors.size() + students.size();
     }
 
-    @Override
-    public boolean addParticipant(IStudent student) {
-        return participants.add(student);
-    }
-
-    @Override
-    public boolean removeParticipantById(int studentId) {
-        return participants.deleteById(studentId);
-    }
-
-    @Override
-    public boolean isEmpty() {
-        return participants.size() == 0;
-    }
-
-    @Override
-    public boolean hasStudent(int studentId) {
-        return participants.findById(studentId) != null;
+    public boolean isFull() {
+        return !getLocation().hasSpaceFor(getParticipantCount() + 1);
     }
 
     @Override
     public String toString() {
-        String text = super.toString() + "\nType: Workshop\nStudents:";
-        LinkedList<IStudent> list = participants.getAll();
-        list.findFirst();
-        while (list.retrieve() != null) {
-            IStudent student = list.retrieve();
-            text += "\n  - " + student.getName() + " (" + student.getStudentId() + ")";
-            list.findNext();
-        }
-        return text;
+        return super.toString() + " | " + advisors.size() + " advisor(s), "
+                + students.size() + " student(s)";
     }
 }

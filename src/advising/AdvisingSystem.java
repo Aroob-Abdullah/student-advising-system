@@ -1,300 +1,226 @@
 package advising;
 
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.util.Scanner;
+import advising.SchedulingException.Reason;
 
-public class AdvisingSystem implements IAdvisingSystem {
+public class AdvisingSystem {
 
-    private final IStudentList students = new StudentList();
-    private final IEventList events = new EventList();
+    private final Map<Integer, Student> students = new AVLMap<>();
+    private final Map<Integer, Advisor> advisors = new AVLMap<>();
+    private final Map<Integer, Location> locations = new AVLMap<>();
+    private final Map<Integer, Event> events = new AVLMap<>();
     private int nextEventId = 1;
 
-    // ---------- Loading ----------
+    // ---------- Adding and finding ----------
 
-    @Override
-    public boolean loadStudentsFromCSV(String path) {
-        try (Scanner reader = new Scanner(new File(path), "UTF-8")) {
-            if (reader.hasNextLine())
-                reader.nextLine();  // header
-            while (reader.hasNextLine()) {
-                String row = reader.nextLine();
-                if (!row.trim().isEmpty())
-                    loadStudentRow(row);
-            }
-            return true;
-        } catch (FileNotFoundException e) {
-            System.out.println("File not found: " + path);
-            return false;
+    public boolean addStudent(Student student) { return students.insert(student.getId(), student); }
+
+    public boolean addAdvisor(Advisor advisor) { return advisors.insert(advisor.getId(), advisor); }
+
+    public boolean addLocation(Location location) { return locations.insert(location.getId(), location); }
+
+    public Student findStudent(int id) { return students.get(id); }
+
+    public Advisor findAdvisor(int id) { return advisors.get(id); }
+
+    public Location findLocation(int id) { return locations.get(id); }
+
+    public Event findEvent(int id) { return events.get(id); }
+
+    public LinkedList<Student> getStudents() { return students.getValues(); }
+
+    public LinkedList<Advisor> getAdvisors() { return advisors.getValues(); }
+
+    public LinkedList<Location> getLocations() { return locations.getValues(); }
+
+    public LinkedList<Event> getEvents() { return events.getValues(); }
+
+    /** Students whose name, email or major contains the text. The tree is sorted by ID, so this is O(n). */
+    public LinkedList<Student> searchStudents(String text) {
+        LinkedList<Student> result = new LinkedList<>();
+        LinkedList<Student> all = students.getValues();
+        String wanted = text.toLowerCase();
+        all.findFirst();
+        while (all.retrieve() != null) {
+            Student student = all.retrieve();
+            String fields = student.getName() + "\n" + student.getEmail() + "\n" + student.getMajor();
+            if (fields.toLowerCase().contains(wanted))
+                result.insert(student);
+            all.findNext();
         }
+        return result;
     }
 
-    // student_id,name,email,major,year_level,notes
-    private void loadStudentRow(String row) {
-        String[] fields = row.split(",", 6);
-        if (fields.length < 6) {
-            System.out.println("Skipped invalid student row: " + row);
-            return;
+    /** The events of a person in chronological order. */
+    public LinkedList<Event> getEventsOf(Person person) {
+        LinkedList<Event> result = new LinkedList<>();
+        LinkedList<Integer> ids = person.getSchedule().getEventIds();
+        ids.findFirst();
+        while (ids.retrieve() != null) {
+            result.insert(events.get(ids.retrieve()));
+            ids.findNext();
         }
-        try {
-            IStudent student = new Student(Integer.parseInt(fields[0].trim()), fields[1].trim(),
-                    fields[2].trim(), fields[3].trim(), Integer.parseInt(fields[4].trim()),
-                    fields[5].trim());
-            if (!addStudent(student))
-                System.out.println("Skipped repeated student ID: " + student.getStudentId());
-        } catch (NumberFormatException e) {
-            System.out.println("Skipped invalid student row: " + row);
-        }
+        return result;
     }
 
-    @Override
-    public boolean loadEventsFromCSV(String path) {
-        try (Scanner reader = new Scanner(new File(path), "UTF-8")) {
-            if (reader.hasNextLine())
-                reader.nextLine();  // header
-            while (reader.hasNextLine()) {
-                String row = reader.nextLine();
-                if (!row.trim().isEmpty())
-                    loadEventRow(row);
-            }
-            return true;
-        } catch (FileNotFoundException e) {
-            System.out.println("File not found: " + path);
-            return false;
-        }
+    // ---------- Checks ----------
+
+    private Student availableStudent(int id, TimeSlot slot) throws SchedulingException {
+        Student student = students.get(id);
+        if (student == null)
+            throw new SchedulingException(Reason.STUDENT_NOT_FOUND);
+        if (student.getSchedule().conflicts(slot))
+            throw new SchedulingException(Reason.CONFLICT_STUDENT);
+        return student;
     }
 
-    // event_id,title,type,student_id,start,end,location
-    // A workshop has one row for each student, all with the same event ID.
-    private void loadEventRow(String row) {
-        String[] fields = row.split(",", 7);
-        if (fields.length < 7) {
-            System.out.println("Skipped invalid event row: " + row);
-            return;
-        }
-        try {
-            int eventId = Integer.parseInt(fields[0].trim());
-            String title = fields[1].trim();
-            boolean isWorkshop = fields[2].trim().equalsIgnoreCase("Workshop");
-            int studentId = Integer.parseInt(fields[3].trim());
-            IDateTime start = DateTime.parse(fields[4]);
-            IDateTime end = DateTime.parse(fields[5]);
-            String location = fields[6].trim();
-
-            IStudent student = students.findById(studentId);
-            if (student == null) {
-                System.out.println("Skipped event " + eventId + ": no student " + studentId);
-                return;
-            }
-
-            IEvent event = events.findById(eventId);
-            if (event != null && !(isWorkshop && event instanceof IWorkshop)) {
-                System.out.println("Skipped repeated event ID: " + eventId);
-                return;
-            }
-            if (event != null && event.hasStudent(studentId))
-                return;
-
-            // later rows of a workshop follow the time of its first row
-            if (event != null) {
-                start = event.getStartDateTime();
-                end = event.getEndDateTime();
-            }
-            if (!isValidPeriod(start, end) || hasConflict(student, start, end)) {
-                System.out.println("Skipped event " + eventId + " for " + student.getName()
-                        + ": invalid time or conflict");
-                return;
-            }
-
-            if (event == null) {
-                event = isWorkshop
-                        ? new Workshop(eventId, title, start, end, location)
-                        : new Meeting(eventId, title, start, end, location, student);
-                events.addEvent(event);
-                if (eventId >= nextEventId)
-                    nextEventId = eventId + 1;
-            }
-            if (isWorkshop)
-                ((IWorkshop) event).addParticipant(student);
-            student.getSchedule().insert(event);
-        } catch (IllegalArgumentException e) {
-            System.out.println("Skipped invalid event row: " + row);
-        }
+    private Advisor availableAdvisor(int id, TimeSlot slot) throws SchedulingException {
+        Advisor advisor = advisors.get(id);
+        if (advisor == null)
+            throw new SchedulingException(Reason.ADVISOR_NOT_FOUND);
+        if (advisor.getSchedule().conflicts(slot))
+            throw new SchedulingException(Reason.CONFLICT_ADVISOR);
+        return advisor;
     }
 
-    // ---------- Students ----------
-
-    @Override
-    public boolean addStudent(IStudent student) {
-        return students.add(student);
-    }
-
-    @Override
-    public IStudent searchStudentById(int studentId) {
-        return students.findById(studentId);
-    }
-
-    @Override
-    public IStudent searchStudentByEmail(String email) {
-        return students.findByEmail(email);
-    }
-
-    @Override
-    public LinkedList<IStudent> searchStudentsByName(String fullName) {
-        return students.findByName(fullName);
-    }
-
-    @Override
-    public boolean deleteStudent(int studentId) {
-        // search by ID, because different students can have the same name
-        LinkedList<IEvent> related = events.findByStudentId(studentId);
-        if (!students.deleteById(studentId))
-            return false;
-
-        related.findFirst();
-        while (related.retrieve() != null) {
-            IEvent event = related.retrieve();
-            if (event instanceof IWorkshop)
-                ((IWorkshop) event).removeParticipantById(studentId);
-            if (event instanceof IMeeting || ((IWorkshop) event).isEmpty())
-                events.removeEventById(event.getEventId());
-            related.findNext();
-        }
-        return true;
+    private Workshop findWorkshop(int id) throws SchedulingException {
+        Event event = events.get(id);
+        if (!(event instanceof Workshop))
+            throw new SchedulingException(Reason.EVENT_NOT_FOUND);
+        return (Workshop) event;
     }
 
     // ---------- Scheduling ----------
 
-    private boolean isValidPeriod(IDateTime start, IDateTime end) {
-        return start.compareTo(end) < 0;
+    public int scheduleMeeting(TimeSlot slot, int advisorId, int studentId) throws SchedulingException {
+        Advisor advisor = availableAdvisor(advisorId, slot);
+        Student student = availableStudent(studentId, slot);
+
+        int id = nextEventId++;
+        events.insert(id, new Meeting(id, slot, advisor, student));
+        advisor.getSchedule().add(id, slot);
+        student.getSchedule().add(id, slot);
+        return id;
     }
 
-    private boolean hasConflict(IStudent student, IDateTime start, IDateTime end) {
-        LinkedList<IEvent> schedule = student.getSchedule();
-        schedule.findFirst();
-        while (schedule.retrieve() != null) {
-            if (schedule.retrieve().overlaps(start, end))
-                return true;
-            schedule.findNext();
-        }
-        return false;
+    public int scheduleWorkshop(String title, TimeSlot slot, int locationId,
+                                int[] advisorIds, int[] studentIds) throws SchedulingException {
+        Location location = locations.get(locationId);
+        if (location == null)
+            throw new SchedulingException(Reason.LOCATION_NOT_FOUND);
+        if (!location.acceptsWorkshops())
+            throw new SchedulingException(Reason.LOCATION_NOT_RESERVABLE);
+        if (location.isBusy(slot))
+            throw new SchedulingException(Reason.CONFLICT_LOCATION);
+
+        // collect everyone first, so a failed workshop changes nothing
+        Workshop workshop = new Workshop(nextEventId, title, slot, location);
+        for (int id : advisorIds)
+            workshop.getAdvisors().insert(id, availableAdvisor(id, slot));
+        for (int id : studentIds)
+            workshop.getStudents().insert(id, availableStudent(id, slot));
+        if (workshop.getParticipantCount() == 0)
+            throw new SchedulingException(Reason.NO_PARTICIPANTS);
+        if (!location.hasSpaceFor(workshop.getParticipantCount()))
+            throw new SchedulingException(Reason.CAPACITY_EXCEEDED);
+
+        int id = nextEventId++;
+        events.insert(id, workshop);
+        location.getSchedule().add(id, slot);
+        for (int advisorId : advisorIds)
+            advisors.get(advisorId).getSchedule().add(id, slot);
+        for (int studentId : studentIds)
+            students.get(studentId).getSchedule().add(id, slot);
+        return id;
     }
 
-    /** Returns the student if they exist and are free, otherwise prints the reason. */
-    private IStudent findAvailableStudent(int studentId, IDateTime start, IDateTime end) {
-        IStudent student = students.findById(studentId);
-        if (student == null) {
-            System.out.println("Student " + studentId + " was not found.");
-            return null;
-        }
-        if (hasConflict(student, start, end)) {
-            System.out.println(student.getName() + " has another event at that time.");
-            return null;
-        }
-        return student;
+    public void addStudentToWorkshop(int workshopId, int studentId) throws SchedulingException {
+        Workshop workshop = findWorkshop(workshopId);
+        if (workshop.getStudents().contains(studentId))
+            return;
+        Student student = availableStudent(studentId, workshop.getTimeSlot());
+        if (workshop.isFull())
+            throw new SchedulingException(Reason.CAPACITY_EXCEEDED);
+        workshop.getStudents().insert(studentId, student);
+        student.getSchedule().add(workshopId, workshop.getTimeSlot());
     }
 
-    @Override
-    public boolean scheduleMeeting(String title, IDateTime start, IDateTime end,
-                                   String location, int studentId) {
-        if (!isValidPeriod(start, end)) {
-            System.out.println("The end must be after the start.");
+    public void removeStudentFromWorkshop(int workshopId, int studentId) throws SchedulingException {
+        Workshop workshop = findWorkshop(workshopId);
+        Student student = workshop.getStudents().get(studentId);
+        if (student == null)
+            throw new SchedulingException(Reason.STUDENT_NOT_FOUND);
+        workshop.getStudents().remove(studentId);
+        student.getSchedule().remove(workshopId);
+        if (workshop.getParticipantCount() == 0)
+            cancelEvent(workshopId);
+    }
+
+    public void addAdvisorToWorkshop(int workshopId, int advisorId) throws SchedulingException {
+        Workshop workshop = findWorkshop(workshopId);
+        if (workshop.getAdvisors().contains(advisorId))
+            return;
+        Advisor advisor = availableAdvisor(advisorId, workshop.getTimeSlot());
+        if (workshop.isFull())
+            throw new SchedulingException(Reason.CAPACITY_EXCEEDED);
+        workshop.getAdvisors().insert(advisorId, advisor);
+        advisor.getSchedule().add(workshopId, workshop.getTimeSlot());
+    }
+
+    public void removeAdvisorFromWorkshop(int workshopId, int advisorId) throws SchedulingException {
+        Workshop workshop = findWorkshop(workshopId);
+        Advisor advisor = workshop.getAdvisors().get(advisorId);
+        if (advisor == null)
+            throw new SchedulingException(Reason.ADVISOR_NOT_FOUND);
+        workshop.getAdvisors().remove(advisorId);
+        advisor.getSchedule().remove(workshopId);
+        if (workshop.getParticipantCount() == 0)
+            cancelEvent(workshopId);
+    }
+
+    // ---------- Cancelling ----------
+
+    public boolean cancelEvent(int eventId) {
+        Event event = events.get(eventId);
+        if (event == null)
             return false;
+
+        if (event instanceof Meeting) {
+            Meeting meeting = (Meeting) event;
+            meeting.getAdvisor().getSchedule().remove(eventId);
+            meeting.getStudent().getSchedule().remove(eventId);
+        } else {
+            Workshop workshop = (Workshop) event;
+            removeFromSchedules(workshop.getAdvisors().getValues(), eventId);
+            removeFromSchedules(workshop.getStudents().getValues(), eventId);
+            workshop.getLocation().getSchedule().remove(eventId);
         }
-        IStudent student = findAvailableStudent(studentId, start, end);
+        return events.remove(eventId);
+    }
+
+    private void removeFromSchedules(LinkedList<? extends Person> people, int eventId) {
+        people.findFirst();
+        while (people.retrieve() != null) {
+            people.retrieve().getSchedule().remove(eventId);
+            people.findNext();
+        }
+    }
+
+    /** Cancels the student's meetings, leaves their workshops, then deletes the student. */
+    public boolean deleteStudent(int studentId) {
+        Student student = students.get(studentId);
         if (student == null)
             return false;
 
-        IEvent meeting = new Meeting(nextEventId++, title, start, end, location, student);
-        events.addEvent(meeting);
-        student.getSchedule().insert(meeting);
-        return true;
-    }
-
-    @Override
-    public boolean scheduleWorkshop(String title, IDateTime start, IDateTime end,
-                                    String location, int[] studentIds) {
-        if (!isValidPeriod(start, end)) {
-            System.out.println("The end must be after the start.");
-            return false;
+        LinkedList<Event> related = getEventsOf(student);
+        related.findFirst();
+        while (related.retrieve() != null) {
+            Event event = related.retrieve();
+            if (event instanceof Workshop)
+                ((Workshop) event).getStudents().remove(studentId);
+            if (event instanceof Meeting || ((Workshop) event).getParticipantCount() == 0)
+                cancelEvent(event.getId());
+            related.findNext();
         }
-        if (studentIds.length == 0) {
-            System.out.println("A workshop needs at least one student.");
-            return false;
-        }
-
-        // Check every student before saving, so a failed workshop leaves nothing behind.
-        IWorkshop workshop = new Workshop(nextEventId, title, start, end, location);
-        for (int id : studentIds) {
-            IStudent student = findAvailableStudent(id, start, end);
-            if (student == null)
-                return false;
-            workshop.addParticipant(student);
-        }
-
-        nextEventId++;
-        events.addEvent(workshop);
-        LinkedList<IStudent> participants = workshop.getParticipants();
-        participants.findFirst();
-        while (participants.retrieve() != null) {
-            participants.retrieve().getSchedule().insert(workshop);
-            participants.findNext();
-        }
-        return true;
-    }
-
-    // ---------- Printing ----------
-
-    private <T> void print(LinkedList<T> list, String emptyMessage) {
-        if (list.empty())
-            System.out.println(emptyMessage);
-        else
-            list.printList();
-    }
-
-    @Override
-    public void printStudentsByName(String fullName) {
-        print(students.findByName(fullName), "No students found.");
-    }
-
-    @Override
-    public void printStudentsByPartialName(String partialName) {
-        print(students.findByNameContains(partialName), "No students found.");
-    }
-
-    @Override
-    public void printStudentsByMajor(String major) {
-        print(students.findByMajor(major), "No students found.");
-    }
-
-    @Override
-    public void printStudentsByYearLevel(int yearLevel) {
-        print(students.findByYearLevel(yearLevel), "No students found.");
-    }
-
-    @Override
-    public void printEventDetailsByTitle(String title) {
-        print(events.findByTitle(title), "No events found.");
-    }
-
-    @Override
-    public void printEventDetailsByStudentName(String studentName) {
-        print(events.findByStudentName(studentName), "No events found.");
-    }
-
-    @Override
-    public void printAllEventsAlphabetically() {
-        LinkedList<IEvent> all = events.getAllAlphabetically();
-        if (all.empty()) {
-            System.out.println("No events found.");
-            return;
-        }
-        all.findFirst();
-        while (all.retrieve() != null) {
-            IEvent event = all.retrieve();
-            System.out.println(event.getTitle() + " | " + event.getStartDateTime().format()
-                    + " | ID " + event.getEventId());
-            all.findNext();
-        }
+        return students.remove(studentId);
     }
 }

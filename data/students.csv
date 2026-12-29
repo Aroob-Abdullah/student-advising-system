@@ -1,9 +1,6 @@
-student_id,name,email,major,year_level,notes
-1001,Lina Al-Omari,lina.1001@example.com,Computer Science,3,Internship advice
-1002,Sami Al-Farsi,sami.1002@example.com,Information Systems,2,New student
-1003,Noor Al-Hadi,noor.1003@example.com,Software Engineering,4,Graduation check
-1004,Lina Al-Omari,lina.1004@example.com,Cybersecurity,1,Transfer evaluation
-1005,Yara Al-Salem,yara.1005@example.com,Computer Science,2,Needs advising
-1006,Tariq Al-Amin,tariq.1006@example.com,Software Engineering,3,Scholarship guidance
-1007,Dana Al-Karim,dana.1007@example.com,Cybersecurity,4,Course planning
-1008,Omar Al-Nasser,omar.1008@example.com,Information Systems,1,New student
+id,name,email,major
+1001,Lina Al-Omari,lina.1001@example.com,Computer Science
+1002,Sami Al-Farsi,sami.1002@example.com,Information Systems
+1003,Noor Al-Hadi,noor.1003@example.com,Software Engineering
+1004,Lina Al-Omari,lina.1004@example.com,Cybersecurity
+1005,Yara Al-Salem,yara.1005@example.com,Computer Science
