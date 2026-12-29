@@ -1,0 +1,9 @@
+event_id,title,type,student_id,start_date_time,end_date_time,location
+1,Research Skills Workshop,Workshop,1001,03/10/2027 10:00,03/10/2027 12:00,Room A
+1,Research Skills Workshop,Workshop,1003,03/10/2027 10:00,03/10/2027 12:00,Room A
+1,Research Skills Workshop,Workshop,1006,03/10/2027 10:00,03/10/2027 12:00,Room A
+2,Course Planning,Meeting,1004,03/11/2027 09:00,03/11/2027 09:30,Office 12
+3,Graduation Review,Meeting,1003,03/12/2027 13:00,03/12/2027 13:45,Office 12
+4,Interview Workshop,Workshop,1005,03/15/2027 14:00,03/15/2027 15:30,Room B
+4,Interview Workshop,Workshop,1007,03/15/2027 14:00,03/15/2027 15:30,Room B
+5,Academic Advising,Meeting,1001,03/16/2027 11:00,03/16/2027 11:30,Office 7
